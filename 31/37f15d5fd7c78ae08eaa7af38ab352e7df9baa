@@ -1,0 +1,55 @@
+src/test/java/dev/erezalkalay/jobhunter/application/StatusLabelsIntegrationTest.java
+  s_facb593e4196b1::t_614d7795f2ae04 1-38,40-78,80-95,97-162,164-341
+  s_facb593e4196b1::t_0c480c02c679fa 39,79,96
+  s_facb593e4196b1::t_81dc7f57cc6eca 163
+src/test/java/dev/erezalkalay/jobhunter/isolation/OwnershipConstraintsIntegrationTest.java
+  s_facb593e4196b1::t_3ed0c4a8fe5f68 122,128
+README.md
+  s_facb593e4196b1::t_beb99889b4feb7 244
+src/main/java/dev/erezalkalay/jobhunter/application/dto/ApplicationStatusResponse.java
+  s_facb593e4196b1::t_3c5794d1e0b7ab 4,6-10,12-14
+src/main/java/dev/erezalkalay/jobhunter/application/dto/ApplicationStatusHistoryResponse.java
+  s_facb593e4196b1::t_3c5794d1e0b7ab 4,9,12
+src/main/java/dev/erezalkalay/jobhunter/board/BoardController.java
+  s_facb593e4196b1::t_d04d1e06652712 3,22,24,26,39
+src/main/java/dev/erezalkalay/jobhunter/application/StatusLabels.java
+  s_facb593e4196b1::t_b5943f99a8f6a4 1-22
+src/main/java/dev/erezalkalay/jobhunter/application/dto/ApplicationResponse.java
+  s_facb593e4196b1::t_3c5794d1e0b7ab 4,20,26
+src/main/java/dev/erezalkalay/jobhunter/application/ApplicationController.java
+  s_facb593e4196b1::t_7d8384b0613d2b 51,56,61,66,71,129-133
+  s_facb593e4196b1::t_b6f08d5951840c 12,22,34,36,38,43,45,82-85,119,122-128
+src/main/java/dev/erezalkalay/jobhunter/integration/IntegrationJobController.java
+  s_facb593e4196b1::t_d04d1e06652712 3,22,34,36,38,55
+src/main/java/dev/erezalkalay/jobhunter/application/dto/StatusLabelsRequest.java
+  s_facb593e4196b1::t_3c5794d1e0b7ab 1-12
+src/main/java/dev/erezalkalay/jobhunter/application/StatusLabelService.java
+  s_facb593e4196b1::t_3c5794d1e0b7ab 1-102,104-123
+  s_facb593e4196b1::t_b6f08d5951840c 103
+src/main/resources/db/migration/V6__user_status_labels.sql
+  s_facb593e4196b1::t_754fa772827040 1-6,9-21
+  s_facb593e4196b1::t_0c480c02c679fa 7-8,22-23
+src/main/java/dev/erezalkalay/jobhunter/application/UserStatusLabelRepository.java
+  s_facb593e4196b1::t_b5943f99a8f6a4 1-16
+src/main/java/dev/erezalkalay/jobhunter/application/UserStatusLabel.java
+  s_facb593e4196b1::t_ec50f647869dee 9,25-46
+  s_facb593e4196b1::t_b5943f99a8f6a4 1-8,10-24,47-85
+src/test/java/dev/erezalkalay/jobhunter/isolation/DatabaseSchemaIntegrationTest.java
+  s_facb593e4196b1::t_3ed0c4a8fe5f68 36,202
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3137f15d5fd7c78ae08eaa7af38ab352e7df9baa",
+  "prompts": {},
+  "sessions": {
+    "s_facb593e4196b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d76c65e8-26ee-42c5-9ed3-167dcf06ccb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "oleg.davidov <oleg.davidov@coro.net>"
+    }
+  }
+}
