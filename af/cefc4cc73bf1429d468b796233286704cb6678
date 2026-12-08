@@ -1,0 +1,65 @@
+src/main/java/dev/erezalkalay/jobhunter/calendar/CalendarController.java
+  s_facb593e4196b1::t_af05bbe6fcfb6b 1-25
+src/test/java/dev/erezalkalay/jobhunter/isolation/OwnershipConstraintsIntegrationTest.java
+  s_facb593e4196b1::t_3622e78ba942fd 97
+  s_facb593e4196b1::t_69a9997c58bdda 98-111,139-140,146
+  s_facb593e4196b1::t_8908b1b16ad5ab 96
+src/main/java/dev/erezalkalay/jobhunter/settings/Settings.java
+  s_facb593e4196b1::t_aaacd500360f39 54-57,127-133
+  s_facb593e4196b1::t_876041ffe24d60 134
+src/main/java/dev/erezalkalay/jobhunter/calendar/CalendarApplicationRow.java
+  s_facb593e4196b1::t_c7760063522fa1 1-5
+src/main/java/dev/erezalkalay/jobhunter/calendar/dto/CalendarResponse.java
+  s_facb593e4196b1::t_c7760063522fa1 1-48
+src/main/java/dev/erezalkalay/jobhunter/calendar/CalendarService.java
+  s_facb593e4196b1::t_3043de443a0f72 24,50-51,129-130,253-257,259
+  s_facb593e4196b1::t_3622e78ba942fd 173-174
+  s_facb593e4196b1::t_af05bbe6fcfb6b 1-23,25-49,52-128,131-172,175-252,258,260
+src/main/resources/db/migration/V8__board_calendar.sql
+  s_facb593e4196b1::t_cbedf0dfcc992e 1-25
+src/main/java/dev/erezalkalay/jobhunter/calendar/CalendarRepository.java
+  s_facb593e4196b1::t_c7760063522fa1 1-29
+src/main/java/dev/erezalkalay/jobhunter/calendar/CompanyColor.java
+  s_facb593e4196b1::t_c7760063522fa1 1-72
+src/main/java/dev/erezalkalay/jobhunter/settings/SettingsService.java
+  s_facb593e4196b1::t_aaacd500360f39 93-95
+src/main/java/dev/erezalkalay/jobhunter/settings/dto/SettingsResponse.java
+  s_facb593e4196b1::t_aaacd500360f39 15-16,28-29
+src/test/java/dev/erezalkalay/jobhunter/calendar/CalendarWeeksAndColorsTest.java
+  s_facb593e4196b1::t_75154886feb23f 1-66
+src/test/java/dev/erezalkalay/jobhunter/settings/SettingsIntegrationTest.java
+  s_facb593e4196b1::t_566a892849165b 77-82,84
+  s_facb593e4196b1::t_2a8d002418df07 53-55
+  s_facb593e4196b1::t_af16881964cc04 52
+  s_facb593e4196b1::t_2bfab819c29837 51,56-76,83,85-86
+src/test/java/dev/erezalkalay/jobhunter/isolation/DatabaseSchemaIntegrationTest.java
+  s_facb593e4196b1::t_69a9997c58bdda 37,209-245,289,309
+src/test/java/dev/erezalkalay/jobhunter/calendar/CalendarIntegrationTest.java
+  s_facb593e4196b1::t_dd7ee7581d7b50 188-191,204
+  s_facb593e4196b1::t_c11a230612bd3a 20,247,265-266,271-272,281,284,422,444
+  s_facb593e4196b1::t_9c14d0cdc91d96 1-19,21-187,192-203,205-246,248-264,267-270,273-280,282-283,285-421,423-443,445-448
+README.md
+  s_facb593e4196b1::t_b66d8c5d6f0498 246
+src/main/java/dev/erezalkalay/jobhunter/settings/dto/SettingsRequest.java
+  s_facb593e4196b1::t_aaacd500360f39 15,21-22
+src/main/java/dev/erezalkalay/jobhunter/calendar/CompanyColorRepository.java
+  s_facb593e4196b1::t_c7760063522fa1 1-23
+src/main/java/dev/erezalkalay/jobhunter/calendar/CalendarStageRow.java
+  s_facb593e4196b1::t_c7760063522fa1 1-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "afcefc4cc73bf1429d468b796233286704cb6678",
+  "prompts": {},
+  "sessions": {
+    "s_facb593e4196b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d76c65e8-26ee-42c5-9ed3-167dcf06ccb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "oleg.davidov <oleg.davidov@coro.net>"
+    }
+  }
+}
