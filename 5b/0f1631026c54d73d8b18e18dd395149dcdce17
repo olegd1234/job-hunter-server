@@ -1,0 +1,19 @@
+src/test/java/dev/erezalkalay/jobhunter/isolation/DatabaseSchemaIntegrationTest.java
+  s_facb593e4196b1::t_132d0cba360b8b 36-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5b0f1631026c54d73d8b18e18dd395149dcdce17",
+  "prompts": {},
+  "sessions": {
+    "s_facb593e4196b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d76c65e8-26ee-42c5-9ed3-167dcf06ccb7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "oleg.davidov <oleg.davidov@coro.net>"
+    }
+  }
+}
