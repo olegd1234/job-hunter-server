@@ -32,9 +32,9 @@ import org.springframework.util.StringUtils;
 
 /**
  * The current user's interview calendar: the stages of their tickets in
- * Interview Process or Archived, for next week, this week and last week
- * (Sunday to Saturday) in one timezone, plus the status lines shown under
- * This week. Every query is scoped to the current user.
+ * Interview Process or Archived, Sunday to Saturday weeks in one timezone:
+ * this week always, next week and each of the last four weeks only when they
+ * have an appointment, plus the status lines shown under This week. Every query is scoped to the current user.
  *
  * <p>With company colors on, each company keeps the color it got the first
  * time it showed on the calendar. A company first shown takes the first
@@ -57,6 +57,7 @@ public class CalendarService {
 
     private static final String INTERVIEW_PROCESS = "INTERVIEW_PROCESS";
     private static final String ARCHIVED = "ARCHIVED";
+    private static final int PAST_WEEKS = 4;
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
     private static final Comparator<String> BY_NAME =
             Comparator.comparing((String name) -> name.toLowerCase(Locale.ROOT)).thenComparing(Comparator.naturalOrder());
@@ -88,7 +89,7 @@ public class CalendarService {
         Instant now = Instant.now();
         LocalDate today = LocalDate.ofInstant(now, zone);
         LocalDate thisWeek = weekStart(today);
-        LocalDate firstShown = thisWeek.minusWeeks(1);
+        LocalDate firstShown = thisWeek.minusWeeks(PAST_WEEKS);
         LocalDate lastShown = thisWeek.plusWeeks(2).minusDays(1);
 
         List<CalendarStageRow> stages = calendarRepository.findStagesForUser(userId, List.of(INTERVIEW_PROCESS, ARCHIVED));
@@ -145,10 +146,24 @@ public class CalendarService {
         idle.removeAll(neverScheduled);
         List<String> never = neverScheduled.stream().filter(company -> !waitingCompanies.contains(company)).toList();
 
-        List<CalendarResponse.Week> weeks = List.of(
-                new CalendarResponse.Week("next", "Next week", thisWeek.plusWeeks(1)),
-                new CalendarResponse.Week("current", "This week", thisWeek),
-                new CalendarResponse.Week("previous", "Last week", firstShown));
+        // This week always shows; next week and each past week only when they have an appointment.
+        Set<LocalDate> busyWeeks = new HashSet<>();
+        for (CalendarResponse.Event event : events) {
+            busyWeeks.add(weekStart(event.date()));
+        }
+        List<CalendarResponse.Week> weeks = new ArrayList<>();
+        if (busyWeeks.contains(thisWeek.plusWeeks(1))) {
+            weeks.add(new CalendarResponse.Week("next", "Next week", thisWeek.plusWeeks(1)));
+        }
+        weeks.add(new CalendarResponse.Week("current", "This week", thisWeek));
+        for (int ago = 1; ago <= PAST_WEEKS; ago++) {
+            LocalDate start = thisWeek.minusWeeks(ago);
+            if (busyWeeks.contains(start)) {
+                weeks.add(ago == 1
+                        ? new CalendarResponse.Week("previous", "Last week", start)
+                        : new CalendarResponse.Week("weeks-ago-" + ago, ago + " weeks ago", start));
+            }
+        }
         return new CalendarResponse(today, zone.getId(), settings.isCalendarCompanyColors(), weeks, events,
                 List.copyOf(idle), never, waiting);
     }

@@ -4,8 +4,8 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * The interview calendar: three weeks (next, this and last, Sunday to
- * Saturday) and their dated stages, plus the status lines under This week.
+ * The interview calendar: the weeks shown (Sunday to Saturday, newest first)
+ * and their dated stages, plus the status lines under This week.
  * Every date and time is in {@code timezone}.
  */
 public record CalendarResponse(
@@ -19,7 +19,7 @@ public record CalendarResponse(
         List<String> waiting
 ) {
 
-    /** key is "next", "current" or "previous"; start is the week's Sunday. */
+    /** key is "next", "current", "previous" or "weeks-ago-N"; start is the week's Sunday. */
     public record Week(String key, String title, LocalDate start) {
     }
 

@@ -58,7 +58,7 @@ class CalendarIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
-    void returnsTheContractShapeWithThreeWeeksStartingOnSundays() throws Exception {
+    void returnsTheContractShapeWithWeeksStartingOnSundays() throws Exception {
         int app = addInterview("Shape Co", "Backend Engineer");
         LocalDate wednesday = thisSunday().plusDays(3);
         addStage(app, "Technical Interview", at(wednesday, 14, 0), at(wednesday, 15, 0), "Dana", null, null);
@@ -71,13 +71,11 @@ class CalendarIntegrationTest extends IntegrationTestBase {
         assertThat(today).isEqualTo(LocalDate.now(JERUSALEM));
         assertThat(JsonPath.<String>read(body, "$.timezone")).isEqualTo("Asia/Jerusalem");
         assertThat(JsonPath.<Boolean>read(body, "$.companyColors")).isFalse();
-        assertThat(JsonPath.<List<String>>read(body, "$.weeks[*].key")).containsExactly("next", "current", "previous");
-        assertThat(JsonPath.<List<String>>read(body, "$.weeks[*].title")).containsExactly("Next week", "This week", "Last week");
-        LocalDate current = LocalDate.parse(JsonPath.read(body, "$.weeks[1].start"));
+        assertThat(JsonPath.<List<String>>read(body, "$.weeks[*].key")).containsExactly("current");
+        assertThat(JsonPath.<List<String>>read(body, "$.weeks[*].title")).containsExactly("This week");
+        LocalDate current = LocalDate.parse(JsonPath.read(body, "$.weeks[0].start"));
         assertThat(current.getDayOfWeek()).isEqualTo(DayOfWeek.SUNDAY);
         assertThat(current).isBeforeOrEqualTo(today).isAfter(today.minusDays(7));
-        assertThat(JsonPath.<List<String>>read(body, "$.weeks[*].start"))
-                .containsExactly(current.plusDays(7).toString(), current.toString(), current.minusDays(7).toString());
 
         Map<String, Object> event = events(body).get(0);
         assertThat(event.keySet()).containsExactly("applicationId", "stageId", "company", "jobTitle", "stage", "date", "start", "end",
@@ -91,9 +89,9 @@ class CalendarIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
-    void showsLastWeeksSundayThroughNextWeeksSaturdaySortedByDateAndStart() throws Exception {
+    void showsFourWeeksAgoSundayThroughNextWeeksSaturdaySortedByDateAndStart() throws Exception {
         int app = addInterview("Edge Co", "Engineer");
-        LocalDate previousSunday = thisSunday().minusDays(7);
+        LocalDate previousSunday = thisSunday().minusWeeks(4);
         LocalDate nextSaturday = thisSunday().plusDays(13);
         addStage(app, "Too late", at(nextSaturday.plusDays(1), 0, 0), null, null, null, null);
         addStage(app, "Last minute", at(nextSaturday, 23, 59), null, null, null, null);
@@ -108,6 +106,33 @@ class CalendarIntegrationTest extends IntegrationTestBase {
                 .containsExactly("First minute", "Morning", "Afternoon", "Last minute");
         assertThat(events).extracting(e -> e.get("date") + " " + e.get("start")).containsExactly(
                 previousSunday + " 00:00", thisSunday() + " 09:30", thisSunday() + " 15:00", nextSaturday + " 23:59");
+    }
+
+    @Test
+    void showsThisWeekAlwaysAndNextAndPastWeeksOnlyWithAppointments() throws Exception {
+        int app = addInterview("Weeks Co", "Engineer");
+        LocalDate sunday = thisSunday();
+
+        String empty = calendar("?timezone=Asia/Jerusalem");
+        assertThat(JsonPath.<List<String>>read(empty, "$.weeks[*].key")).containsExactly("current");
+
+        addStage(app, "Next", at(sunday.plusDays(8), 10, 0), null, null, null, null);
+        addStage(app, "Three ago", at(sunday.minusWeeks(3).plusDays(2), 10, 0), null, null, null, null);
+        addStage(app, "Four ago", at(sunday.minusWeeks(4), 10, 0), null, null, null, null);
+        addStage(app, "Five ago", at(sunday.minusWeeks(5).plusDays(2), 10, 0), null, null, null, null);
+
+        String body = calendar("?timezone=Asia/Jerusalem");
+        assertThat(JsonPath.<List<String>>read(body, "$.weeks[*].key"))
+                .containsExactly("next", "current", "weeks-ago-3", "weeks-ago-4");
+        assertThat(JsonPath.<List<String>>read(body, "$.weeks[*].title"))
+                .containsExactly("Next week", "This week", "3 weeks ago", "4 weeks ago");
+        assertThat(JsonPath.<List<String>>read(body, "$.weeks[*].start")).containsExactly(sunday.plusWeeks(1).toString(),
+                sunday.toString(), sunday.minusWeeks(3).toString(), sunday.minusWeeks(4).toString());
+        assertThat(events(body)).extracting(e -> e.get("stage")).containsExactly("Four ago", "Three ago", "Next");
+
+        addStage(app, "Last", at(sunday.minusDays(3), 10, 0), null, null, null, null);
+        assertThat(JsonPath.<List<String>>read(calendar("?timezone=Asia/Jerusalem"), "$.weeks[*].title"))
+                .containsExactly("Next week", "This week", "Last week", "3 weeks ago", "4 weeks ago");
     }
 
     @Test
