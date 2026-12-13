@@ -1,0 +1,26 @@
+src/main/java/dev/erezalkalay/jobhunter/calendar/dto/CalendarResponse.java
+  s_0a743cabe4d4a5::t_939bd2c46359b3 7-8,22
+src/test/java/dev/erezalkalay/jobhunter/calendar/CalendarIntegrationTest.java
+  s_0a743cabe4d4a5::t_505f7a7324663d 61,74-76,92,94,111-135
+  s_0a743cabe4d4a5::t_09b476431573cf 136-137
+src/main/java/dev/erezalkalay/jobhunter/calendar/CalendarService.java
+  s_0a743cabe4d4a5::t_95a1d0aaa31c3c 149-166
+  s_0a743cabe4d4a5::t_8448dbb310d7b5 92
+  s_0a743cabe4d4a5::t_939bd2c46359b3 35-37,60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d48354b32745049a1594ac42114cbc93dccda436",
+  "prompts": {},
+  "sessions": {
+    "s_0a743cabe4d4a5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "202fcc72-0681-483a-a687-cdc203b9ef6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "oleg.davidov <oleg.davidov@coro.net>"
+    }
+  }
+}
