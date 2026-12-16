@@ -1,0 +1,23 @@
+src/main/java/dev/erezalkalay/jobhunter/calendar/CalendarService.java
+  s_3ad93ce67bcd4e::t_c02d1dea53773b 42-45,57,107,182-183,187-192,202-205,208,219
+  s_3ad93ce67bcd4e::t_10058f3029f5dd 220-221,223,231-232
+src/test/java/dev/erezalkalay/jobhunter/calendar/CalendarWeeksAndColorsTest.java
+  s_3ad93ce67bcd4e::t_6afbc2c7815d29 37
+  s_3ad93ce67bcd4e::t_c02d1dea53773b 44,48-51,57-58,62-64,66-69,72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9f420088666a3ec1f57367e840a833843bf0b925",
+  "prompts": {},
+  "sessions": {
+    "s_3ad93ce67bcd4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d0bf0d8c-ec61-432e-86fc-f9d1c56075ae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "oleg.davidov <oleg.davidov@coro.net>"
+    }
+  }
+}
