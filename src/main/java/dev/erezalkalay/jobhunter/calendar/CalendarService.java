@@ -39,9 +39,10 @@ import org.springframework.util.StringUtils;
  * <p>With company colors on, each company keeps the color it got the first
  * time it showed on the calendar. A company first shown takes the first
  * palette key nobody holds; when none is left, a key held only by companies
- * with no ticket in Interview Process and nothing in the weeks shown, so two
- * companies never share a color on screen. An active company's key is never
- * reused.
+ * with no ticket in Interview Process (Archived ones) and no appointment in
+ * This week, Next week or any week the new company shows in, so two companies
+ * never share a color in a week, nor across This week and Next week. An
+ * active company's key is never reused.
  */
 @Service
 @Transactional(readOnly = true)
@@ -53,7 +54,7 @@ public class CalendarService {
 
     /** Assignment order of new colors; c3 is retired (too close to the oranges) and never assigned. */
     static final List<String> PALETTE = List.of("c0", "c1", "c2", "c4", "c5", "c6", "c7", "c8", "c9", "c10", "c11",
-            "c12", "c13", "c14", "c15", "c16", "c17");
+            "c12", "c13", "c14", "c15", "c16", "c17", "c18", "c19", "c20", "c21", "c22");
 
     private static final String INTERVIEW_PROCESS = "INTERVIEW_PROCESS";
     private static final String ARCHIVED = "ARCHIVED";
@@ -103,7 +104,7 @@ public class CalendarService {
                 })
                 .toList();
         Map<Long, String> colors = settings.isCalendarCompanyColors()
-                ? companyColors(userId, shown, interviewing)
+                ? companyColors(userId, shown, interviewing, zone, thisWeek)
                 : Map.of();
         List<CalendarResponse.Event> events = shown.stream()
                 .map(stage -> toEvent(stage, zone, colors.get(stage.companyId())))
@@ -178,11 +179,17 @@ public class CalendarService {
      * to each company shown without one (alphabetically). Existing colors are
      * never changed; a concurrent request that stored a color first wins.
      */
-    private Map<Long, String> companyColors(Long userId, List<CalendarStageRow> shown, List<CalendarApplicationRow> interviewing) {
+    private Map<Long, String> companyColors(Long userId, List<CalendarStageRow> shown, List<CalendarApplicationRow> interviewing,
+            ZoneId zone, LocalDate thisWeek) {
         Map<Long, String> colors = loadColors(userId);
         Set<Long> active = interviewing.stream().map(CalendarApplicationRow::companyId).collect(Collectors.toSet());
         Map<Long, String> onScreen = new LinkedHashMap<>();
-        shown.forEach(stage -> onScreen.put(stage.companyId(), stage.company()));
+        Map<Long, Set<LocalDate>> weeksOf = new HashMap<>();
+        for (CalendarStageRow stage : shown) {
+            onScreen.put(stage.companyId(), stage.company());
+            weeksOf.computeIfAbsent(stage.companyId(), id -> new HashSet<>())
+                    .add(weekStart(LocalDate.ofInstant(stage.scheduledAt(), zone)));
+        }
         List<Long> newcomers = onScreen.keySet().stream()
                 .filter(companyId -> !colors.containsKey(companyId))
                 .sorted(Comparator.comparing((Long companyId) -> onScreen.get(companyId), BY_NAME)
@@ -192,10 +199,13 @@ public class CalendarService {
             return colors;
         }
         for (Long companyId : newcomers) {
-            String colorKey = pickColor(colors, active, onScreen.keySet());
+            Set<LocalDate> window = new HashSet<>(weeksOf.get(companyId));
+            window.add(thisWeek);
+            window.add(thisWeek.plusWeeks(1));
+            String colorKey = pickColor(colors, active, weeksOf, window);
             if (colorKey == null) {
                 log.warn("No calendar color left for company {} of user {}: every palette color is held by a company "
-                        + "in Interview Process or shown on the calendar", companyId, userId);
+                        + "in Interview Process or with an appointment in the weeks {}", companyId, userId, window);
                 continue;
             }
             companyColorRepository.insertIfAbsent(userId, companyId, colorKey);
@@ -206,9 +216,11 @@ public class CalendarService {
 
     /**
      * The first palette key no company holds; otherwise the first one whose
-     * holders are all neither active nor on screen; otherwise null.
+     * holders are all inactive and have no appointment in any of the
+     * {@code window} weeks ({@code weeksOf}: the weeks each company has
+     * appointments in); otherwise null.
      */
-    static String pickColor(Map<Long, String> colors, Set<Long> active, Set<Long> onScreen) {
+    static String pickColor(Map<Long, String> colors, Set<Long> active, Map<Long, Set<LocalDate>> weeksOf, Set<LocalDate> window) {
         Collection<String> held = colors.values();
         for (String key : PALETTE) {
             if (!held.contains(key)) {
@@ -216,7 +228,8 @@ public class CalendarService {
             }
         }
         Set<String> inUse = colors.entrySet().stream()
-                .filter(entry -> active.contains(entry.getKey()) || onScreen.contains(entry.getKey()))
+                .filter(entry -> active.contains(entry.getKey())
+                        || weeksOf.getOrDefault(entry.getKey(), Set.of()).stream().anyMatch(window::contains))
                 .map(Map.Entry::getValue)
                 .collect(Collectors.toSet());
         for (String key : PALETTE) {

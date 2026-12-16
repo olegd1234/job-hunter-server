@@ -34,33 +34,41 @@ class CalendarWeeksAndColorsTest {
 
     @Test
     void thePaletteSkipsTheRetiredC3() {
-        assertThat(CalendarService.PALETTE).hasSize(17).startsWith("c0", "c1", "c2", "c4").endsWith("c17").doesNotContain("c3");
+        assertThat(CalendarService.PALETTE).hasSize(22).startsWith("c0", "c1", "c2", "c4").endsWith("c20", "c21", "c22").doesNotContain("c3");
     }
 
     @Test
     void theFirstKeyNobodyHoldsComesFirstWhateverOtherKeysAreHeld() {
         Map<Long, String> colors = Map.of(1L, "c0", 2L, "c-cato", 3L, "c3", 4L, "c2");
 
-        assertThat(CalendarService.pickColor(colors, Set.of(1L, 2L, 3L, 4L), Set.of())).isEqualTo("c1");
+        assertThat(CalendarService.pickColor(colors, Set.of(1L, 2L, 3L, 4L), Map.of(), Set.of())).isEqualTo("c1");
     }
 
     @Test
-    void aFullPaletteReusesOnlyAKeyWhoseHoldersAreAllInactiveAndOffScreen() {
+    void aFullPaletteReusesOnlyAKeyWhoseHoldersAreAllInactiveAndAbsentFromTheWindowWeeks() {
+        LocalDate lastWeek = LocalDate.parse("2026-12-06");
+        LocalDate thisWeek = LocalDate.parse("2026-12-13");
+        LocalDate nextWeek = LocalDate.parse("2026-12-20");
         Map<Long, String> colors = new HashMap<>();
         long id = 1;
         for (String key : CalendarService.PALETTE) {
             colors.put(id++, key);
         }
-        // c0 (id 1) and c1 (id 2): inactive, but shown. c2 (id 3): inactive and off screen, but also held by an active company.
-        // c4 (id 4): inactive and off screen. Everything else: active.
+        // c0 (id 1): inactive, this week. c1 (id 2): inactive, next week. c2 (id 3): inactive, last week only,
+        // but also held by an active company. c4 (id 4): inactive, last week only. Everything else: active.
         colors.put(100L, "c2");
         Set<Long> active = new HashSet<>(colors.keySet());
         active.removeAll(Set.of(1L, 2L, 3L, 4L));
-        Set<Long> onScreen = Set.of(1L, 2L);
+        Map<Long, Set<LocalDate>> weeksOf = Map.of(1L, Set.of(thisWeek), 2L, Set.of(nextWeek), 3L, Set.of(lastWeek),
+                4L, Set.of(lastWeek));
+        Set<LocalDate> window = Set.of(thisWeek, nextWeek);
 
-        assertThat(CalendarService.pickColor(colors, active, onScreen)).isEqualTo("c4");
+        assertThat(CalendarService.pickColor(colors, active, weeksOf, window)).isEqualTo("c4");
+
+        // A newcomer that also shows last week can't take c4.
+        assertThat(CalendarService.pickColor(colors, active, weeksOf, Set.of(lastWeek, thisWeek, nextWeek))).isNull();
 
         active.add(4L);
-        assertThat(CalendarService.pickColor(colors, active, onScreen)).isNull();
+        assertThat(CalendarService.pickColor(colors, active, weeksOf, window)).isNull();
     }
 }
