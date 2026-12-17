@@ -34,7 +34,7 @@ class CalendarWeeksAndColorsTest {
 
     @Test
     void thePaletteSkipsTheRetiredC3() {
-        assertThat(CalendarService.PALETTE).hasSize(22).startsWith("c0", "c1", "c2", "c4").endsWith("c20", "c21", "c22").doesNotContain("c3");
+        assertThat(CalendarService.PALETTE).hasSize(23).startsWith("c0", "c1", "c2", "c4").endsWith("c21", "c22", "c23").doesNotContain("c3");
     }
 
     @Test

@@ -54,7 +54,7 @@ public class CalendarService {
 
     /** Assignment order of new colors; c3 is retired (too close to the oranges) and never assigned. */
     static final List<String> PALETTE = List.of("c0", "c1", "c2", "c4", "c5", "c6", "c7", "c8", "c9", "c10", "c11",
-            "c12", "c13", "c14", "c15", "c16", "c17", "c18", "c19", "c20", "c21", "c22");
+            "c12", "c13", "c14", "c15", "c16", "c17", "c18", "c19", "c20", "c21", "c22", "c23");
 
     private static final String INTERVIEW_PROCESS = "INTERVIEW_PROCESS";
     private static final String ARCHIVED = "ARCHIVED";
