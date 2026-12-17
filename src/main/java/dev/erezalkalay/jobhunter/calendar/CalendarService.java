@@ -22,7 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
-import java.util.TreeSet;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,6 +59,10 @@ public class CalendarService {
     private static final String INTERVIEW_PROCESS = "INTERVIEW_PROCESS";
     private static final String ARCHIVED = "ARCHIVED";
     private static final int PAST_WEEKS = 4;
+    /** Past meetings from which a company with an upcoming one counts as advanced. */
+    private static final int ADVANCED_MEETINGS = 2;
+    /** Meetings held from which an Archived (process cancelled) ticket counts as having advanced. */
+    private static final int ADVANCED_CANCELLED_MEETINGS = 3;
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
     private static final Comparator<String> BY_NAME =
             Comparator.comparing((String name) -> name.toLowerCase(Locale.ROOT)).thenComparing(Comparator.naturalOrder());
@@ -122,30 +126,64 @@ public class CalendarService {
             waitingCompanies.add(stage.company());
         }
 
-        // Per Interview Process ticket: ever dated, and anything after now.
+        // Per Interview Process ticket: past meetings that took place, and anything after now.
+        Map<Long, Integer> pastMeetings = new HashMap<>();
         Set<Long> dated = new HashSet<>();
         Set<Long> upcoming = new HashSet<>();
+        Map<Long, Integer> futureMeetings = new HashMap<>();
+        Map<Long, String> archivedCompanies = new HashMap<>();
         for (CalendarStageRow stage : stages) {
+            if (ARCHIVED.equals(stage.statusCode())) {
+                archivedCompanies.put(stage.applicationId(), stage.company());
+            }
             if (stage.scheduledAt() != null) {
                 dated.add(stage.applicationId());
                 // A cancelled meeting is no meeting: it doesn't keep the ticket off the "nothing scheduled" line.
-                if (stage.scheduledAt().isAfter(now) && !isCancelled(stage.outcome())) {
+                if (isCancelled(stage.outcome())) {
+                    continue;
+                }
+                if (stage.scheduledAt().isAfter(now)) {
                     upcoming.add(stage.applicationId());
+                    futureMeetings.merge(stage.applicationId(), 1, Integer::sum);
+                } else {
+                    pastMeetings.merge(stage.applicationId(), 1, Integer::sum);
                 }
             }
         }
-        Set<String> neverScheduled = new TreeSet<>(BY_NAME);
-        Set<String> idle = new TreeSet<>(BY_NAME);
+        Map<String, Integer> idleCompanies = new TreeMap<>(BY_NAME);
+        Map<String, Integer> scheduledPast = new TreeMap<>(BY_NAME);
+        Map<String, Integer> scheduledFuture = new HashMap<>();
         for (CalendarApplicationRow application : interviewing) {
-            if (!dated.contains(application.applicationId())) {
-                neverScheduled.add(application.company());
+            if (upcoming.contains(application.applicationId())) {
+                scheduledPast.merge(application.company(), pastMeetings.getOrDefault(application.applicationId(), 0), Integer::sum);
+                scheduledFuture.merge(application.company(), futureMeetings.get(application.applicationId()), Integer::sum);
             }
-            if (!upcoming.contains(application.applicationId())) {
-                idle.add(application.company());
+            boolean neverDatedButWaiting = !dated.contains(application.applicationId()) && waitingCompanies.contains(application.company());
+            if (!upcoming.contains(application.applicationId()) && !neverDatedButWaiting) {
+                idleCompanies.merge(application.company(), pastMeetings.getOrDefault(application.applicationId(), 0), Integer::sum);
             }
         }
-        idle.removeAll(neverScheduled);
-        List<String> never = neverScheduled.stream().filter(company -> !waitingCompanies.contains(company)).toList();
+        // Both lines: most meetings first, then by name (the maps' order; the sorts are stable).
+        List<String> idle = idleCompanies.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
+                .map(entry -> entry.getKey() + " (" + entry.getValue() + ")")
+                .toList();
+        // Companies with an upcoming meeting and at least ADVANCED_MEETINGS past ones, as "Company (past+future)".
+        List<String> advanced = scheduledPast.entrySet().stream()
+                .filter(entry -> entry.getValue() >= ADVANCED_MEETINGS)
+                .sorted(Comparator.comparingInt((Map.Entry<String, Integer> entry) ->
+                        entry.getValue() + scheduledFuture.get(entry.getKey())).reversed())
+                .map(entry -> entry.getKey() + " (" + entry.getValue() + "+" + scheduledFuture.get(entry.getKey()) + ")")
+                .toList();
+        // Archived (process cancelled) companies after at least ADVANCED_CANCELLED_MEETINGS meetings that took place.
+        Map<String, Integer> cancelledCompanies = new TreeMap<>(BY_NAME);
+        archivedCompanies.forEach((applicationId, company) ->
+                cancelledCompanies.merge(company, pastMeetings.getOrDefault(applicationId, 0), Integer::sum));
+        List<String> advancedCancelled = cancelledCompanies.entrySet().stream()
+                .filter(entry -> entry.getValue() >= ADVANCED_CANCELLED_MEETINGS)
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
+                .map(entry -> entry.getKey() + " (" + entry.getValue() + ")")
+                .toList();
 
         // This week always shows; next week and each past week only when they have an appointment.
         Set<LocalDate> busyWeeks = new HashSet<>();
@@ -166,7 +204,7 @@ public class CalendarService {
             }
         }
         return new CalendarResponse(today, zone.getId(), settings.isCalendarCompanyColors(), weeks, events,
-                List.copyOf(idle), never, waiting);
+                idle, advanced, advancedCancelled, waiting);
     }
 
     /** The Sunday on or before {@code day}: weeks run Sunday to Saturday. */

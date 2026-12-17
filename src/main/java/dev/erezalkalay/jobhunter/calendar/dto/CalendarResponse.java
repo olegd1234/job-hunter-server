@@ -15,7 +15,8 @@ public record CalendarResponse(
         List<Week> weeks,
         List<Event> events,
         List<String> idle,
-        List<String> never,
+        List<String> advanced,
+        List<String> advancedCancelled,
         List<String> waiting
 ) {
 

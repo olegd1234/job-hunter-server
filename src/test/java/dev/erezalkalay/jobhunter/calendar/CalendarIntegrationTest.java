@@ -66,7 +66,7 @@ class CalendarIntegrationTest extends IntegrationTestBase {
         String body = calendar("?timezone=Asia/Jerusalem");
 
         assertThat(JsonPath.<Map<String, Object>>read(body, "$").keySet())
-                .containsExactly("today", "timezone", "companyColors", "weeks", "events", "idle", "never", "waiting");
+                .containsExactly("today", "timezone", "companyColors", "weeks", "events", "idle", "advanced", "advancedCancelled", "waiting");
         LocalDate today = LocalDate.parse(JsonPath.read(body, "$.today"));
         assertThat(today).isEqualTo(LocalDate.now(JERUSALEM));
         assertThat(JsonPath.<String>read(body, "$.timezone")).isEqualTo("Asia/Jerusalem");
@@ -201,7 +201,7 @@ class CalendarIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
-    void statusLinesListIdleNeverScheduledAndWaitingCompanies() throws Exception {
+    void statusLinesListIdleCompaniesWithTheirPastMeetingsAndWaitingCompanies() throws Exception {
         Instant lastMonth = Instant.now().minus(30, ChronoUnit.DAYS);
         int idle = addInterview("Idle Co", "Engineer");
         addStage(idle, "Old interview", lastMonth, null, null, null, null);
@@ -213,22 +213,54 @@ class CalendarIntegrationTest extends IntegrationTestBase {
         // Its only upcoming meeting is cancelled (either spelling, any case), so it counts as nothing scheduled.
         int cancelled = addInterview("Cancelled Co", "Engineer");
         addStage(cancelled, "Past call", lastMonth, null, null, null, "Passed");
+        addStage(cancelled, "Past call they cancelled", lastMonth, null, null, null, "Cancelled");
         addStage(cancelled, "Next interview", Instant.now().plus(2, ChronoUnit.DAYS), null, null, null, "CANCELED by them");
         addInterview("Never Co", "Engineer");
+        int twice = addInterview("Zulu Idle Co", "Engineer");
+        addStage(twice, "First", lastMonth, null, null, null, null);
+        addStage(twice, "Second", lastMonth, null, null, null, null);
         int neverWithStage = addInterview("Zeta Never Co", "Engineer");
         addStage(neverWithStage, "Phone screen", null, null, null, null, "Skipped");
         int waiting = addInterview("Waiting Co", "Engineer");
         addStage(waiting, "Phone screen", null, null, null, "  after the holidays ", null);
         addStage(waiting, "Home assignment", null, null, null, null, null);
+        // An upcoming meeting after at least two that took place (a cancelled one doesn't count): advanced.
+        int advanced = addInterview("Advanced Co", "Engineer");
+        addStage(advanced, "Call", lastMonth, null, null, null, null);
+        addStage(advanced, "Technical", lastMonth, null, null, null, "Passed");
+        addStage(advanced, "Cancelled call", lastMonth, null, null, null, "Cancelled");
+        addStage(advanced, "Home assignment review", Instant.now().minus(1, ChronoUnit.DAYS), null, null, null, null);
+        addStage(advanced, "Final", Instant.now().plus(3, ChronoUnit.DAYS), null, null, null, null);
+        addStage(advanced, "Offer talk", Instant.now().plus(5, ChronoUnit.DAYS), null, null, null, null);
+        addStage(advanced, "Cancelled future call", Instant.now().plus(4, ChronoUnit.DAYS), null, null, null, "Cancelled");
+        // Exactly two past meetings: advanced too.
+        int early = addInterview("Ab Early Co", "Engineer");
+        addStage(early, "Call", lastMonth, null, null, null, null);
+        addStage(early, "Technical", lastMonth, null, null, null, null);
+        addStage(early, "Next", Instant.now().plus(3, ChronoUnit.DAYS), null, null, null, null);
         int archived = addJob("Archived Co", "Engineer");
         addStage(archived, "Never happened", null, null, null, "note", null);
+        // Process cancelled after three meetings that took place (a cancelled one doesn't count): listed.
+        int farCancelled = addJob("Far Cancelled Co", "Engineer");
+        addStage(farCancelled, "Call", lastMonth, null, null, null, null);
+        addStage(farCancelled, "Technical", lastMonth, null, null, null, "Passed");
+        addStage(farCancelled, "Cancelled call", lastMonth, null, null, null, "Cancelled");
+        addStage(farCancelled, "Final", Instant.now().minus(2, ChronoUnit.DAYS), null, null, null, null);
+        setStatus(farCancelled, "ARCHIVED");
+        // Only two: not listed.
+        int nearCancelled = addJob("Near Cancelled Co", "Engineer");
+        addStage(nearCancelled, "Call", lastMonth, null, null, null, null);
+        addStage(nearCancelled, "Technical", lastMonth, null, null, null, null);
+        setStatus(nearCancelled, "ARCHIVED");
         setStatus(archived, "ARCHIVED");
 
         String body = calendar("?timezone=Asia/Jerusalem");
 
-        assertThat(JsonPath.<List<String>>read(body, "$.idle")).containsExactly("another Idle Co", "Cancelled Co", "Idle Co");
-        // Waiting Co never had a date either, but is already listed as waiting.
-        assertThat(JsonPath.<List<String>>read(body, "$.never")).containsExactly("Never Co", "Zeta Never Co");
+        // Each with its past meetings that were not cancelled, most first, then by name. Waiting Co never had a date either, but is already listed as waiting.
+        assertThat(JsonPath.<List<String>>read(body, "$.idle"))
+                .containsExactly("Zulu Idle Co (2)", "another Idle Co (1)", "Cancelled Co (1)", "Idle Co (1)", "Never Co (0)", "Zeta Never Co (0)");
+        assertThat(JsonPath.<List<String>>read(body, "$.advancedCancelled")).containsExactly("Far Cancelled Co (3)");
+        assertThat(JsonPath.<List<String>>read(body, "$.advanced")).containsExactly("Advanced Co (3+2)", "Ab Early Co (2+1)");
         assertThat(JsonPath.<List<String>>read(body, "$.waiting"))
                 .containsExactly("Waiting Co – Phone screen (after the holidays)", "Waiting Co – Home assignment");
     }
@@ -370,7 +402,7 @@ class CalendarIntegrationTest extends IntegrationTestBase {
         String myBody = calendar("?timezone=Asia/Jerusalem");
 
         assertThat(events(myBody)).extracting(e -> e.get("stage")).containsExactly("My interview");
-        assertThat(JsonPath.<List<String>>read(myBody, "$.never")).containsExactly("My Never Co");
+        assertThat(JsonPath.<List<String>>read(myBody, "$.idle")).contains("My Never Co (0)").noneMatch(company -> company.startsWith("Their"));
         assertThat(JsonPath.<List<String>>read(myBody, "$.waiting")).isEmpty();
         // Each user's palette starts from c0, whatever the other holds.
         assertThat(colorsByCompany(myBody)).containsExactlyEntriesOf(Map.of("Shared Name Co", "c0"));
