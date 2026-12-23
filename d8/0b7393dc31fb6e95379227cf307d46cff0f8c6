@@ -1,0 +1,33 @@
+PROJECT_STATUS.md
+  s_c8d75b64aa32a9::t_b343a7482b5a25 142-143,145,150-151
+README.md
+  s_c8d75b64aa32a9::t_49ccda4a5e103a 107,141,154,218
+src/main/java/dev/erezalkalay/jobhunter/jobdata/JobDataController.java
+  s_c8d75b64aa32a9::t_c70d81c1d775d0 19
+src/main/java/dev/erezalkalay/jobhunter/jobdata/JobDataExportService.java
+  s_c8d75b64aa32a9::t_dc44f22d21ed9d 9-10,12,14-15,20,22,25,28-31,37,58-62,70-74,81-85,113-151
+src/main/java/dev/erezalkalay/jobhunter/jobdata/JobDataImportService.java
+  s_c8d75b64aa32a9::t_92f0be6eae22cf 11-12,14,17-18,24,26,29,33-35,40,43,88,98-102,116-120,133-137,149,156,163,165-166,179,183,185-187,193,196,204,273-380,452-453,457-491,544-547
+src/main/java/dev/erezalkalay/jobhunter/jobdata/JobDataV2.java
+  s_c8d75b64aa32a9::t_0dff92ac3b9c34 5-6,8,13-14,16,26,43-48,52-53,61,153-175
+src/test/java/dev/erezalkalay/jobhunter/jobdata/JobDataExportImportIntegrationTest.java
+  s_c8d75b64aa32a9::t_060b12ec90ac61 154-160,180,188,191-194,198,222-226,238-241,370,403-405,407,569-657,728-763
+src/test/java/dev/erezalkalay/jobhunter/jobdata/RealBackupRehearsalTest.java
+  s_c8d75b64aa32a9::t_73dd2aa8c76608 57,116,143,157-164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d80b7393dc31fb6e95379227cf307d46cff0f8c6",
+  "prompts": {},
+  "sessions": {
+    "s_c8d75b64aa32a9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2697b296-58f8-4cb7-b986-d37b52965ea0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "oleg.davidov <oleg.davidov@coro.net>"
+    }
+  }
+}
