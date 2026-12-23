@@ -54,7 +54,7 @@ class RealBackupRehearsalTest extends IntegrationTestBase {
         String backup = Files.readString(file, StandardCharsets.UTF_8);
         JsonNode original = JSON.readTree(backup);
         assertThat(original.get("format").asString()).isEqualTo("job-hunter-jobs");
-        assertThat(original.get("formatVersion").asInt()).isIn(1, 2);
+        assertThat(original.get("formatVersion").asInt()).isIn(1, 2, 3);
         int jobs = original.get("jobs").size();
         String expectedJobs = System.getProperty("jobhunter.rehearsal.expectedJobs");
         if (expectedJobs != null) {
@@ -113,7 +113,7 @@ class RealBackupRehearsalTest extends IntegrationTestBase {
         // Re-export: the same logical data, apart from exportedAt.
         String reExport = owner.get("/api/job-data/export").body();
         JsonNode reExported = withoutExportedAt(reExport);
-        JsonNode expected = asVersionTwo(withoutExportedAt(backup));
+        JsonNode expected = asCurrentVersion(withoutExportedAt(backup), reExported);
         assertThat(reExported).isEqualTo(expected);
 
         // The other user's identical-looking jobs are untouched; nothing of theirs leaked into the owner's export.
@@ -140,8 +140,7 @@ class RealBackupRehearsalTest extends IntegrationTestBase {
         return counts;
     }
 
-    // What a v1 backup becomes on import: version 2, location -> city (as is), country empty.
-    private static JsonNode asVersionTwo(JsonNode export) {
+    private static JsonNode asCurrentVersion(JsonNode export, JsonNode reExported) {
         ObjectNode file = (ObjectNode) export;
         if (file.get("formatVersion").asInt() == 1) {
             file.put("formatVersion", 2);
@@ -154,6 +153,14 @@ class RealBackupRehearsalTest extends IntegrationTestBase {
                     entry.set("city", location);
                 }
             }
+        }
+        if (file.get("formatVersion").asInt() == 2) {
+            file.put("formatVersion", 3);
+            file.set("settings", reExported.get("settings"));
+            file.putArray("statusLabels");
+            file.putArray("companyColors");
+            file.putArray("excludedCompanies");
+            file.putNull("searchPrompt");
         }
         return file;
     }

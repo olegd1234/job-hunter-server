@@ -151,6 +151,13 @@ class JobDataExportImportIntegrationTest extends IntegrationTestBase {
                 "created_at", "updated_at", "id", "application_id"));
         classified.put("job_matches", Set.of("match_score", "matching_skills", "missing_skills", "concerns", "provider",
                 "model", "evaluated_at", "created_at", "id", "job_id", "user_id", "cv_id", "fingerprint"));
+        classified.put("settings", Set.of("theme", "timezone", "visible_board_statuses", "minimum_fit_score", "ai_provider", "ai_model",
+                "calendar_company_colors", "anthropic_api_key_encrypted", "gemini_api_key_encrypted", "id", "user_id", "created_at",
+                "updated_at"));
+        classified.put("user_status_labels", Set.of("status_code", "label", "user_id"));
+        classified.put("company_colors", Set.of("company_id", "color_key", "user_id"));
+        classified.put("excluded_companies", Set.of("name", "id", "user_id", "created_at", "updated_at"));
+        classified.put("search_prompts", Set.of("prompt", "id", "user_id", "created_at", "updated_at"));
 
         for (Map.Entry<String, Set<String>> table : classified.entrySet()) {
             List<String> columns = testData.strings(
@@ -170,7 +177,7 @@ class JobDataExportImportIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
-    void anEmptyBoardExportsAnEmptyVersionTwoFileAsAJsonAttachment() throws Exception {
+    void anEmptyBoardExportsAnEmptyVersionThreeFileAsAJsonAttachment() throws Exception {
         HttpResponse<String> response = client.get(EXPORT);
 
         assertThat(response.statusCode()).isEqualTo(200);
@@ -178,13 +185,17 @@ class JobDataExportImportIntegrationTest extends IntegrationTestBase {
         assertThat(response.headers().firstValue("Content-Disposition")).hasValueSatisfying(disposition ->
                 assertThat(disposition).matches("attachment; filename=\"job-hunter-export-\\d{4}-\\d{2}-\\d{2}\\.json\""));
         assertThat(JsonPath.<String>read(response.body(), "$.format")).isEqualTo("job-hunter-jobs");
-        assertThat((Integer) JsonPath.read(response.body(), "$.formatVersion")).isEqualTo(2);
+        assertThat((Integer) JsonPath.read(response.body(), "$.formatVersion")).isEqualTo(3);
         assertThat(JsonPath.<String>read(response.body(), "$.exportedAt")).matches("\\d{4}-\\d{2}-\\d{2}T.*Z");
         assertThat(JsonPath.<List<Object>>read(response.body(), "$.jobs")).isEmpty();
+        assertThat(JsonPath.<List<Object>>read(response.body(), "$.statusLabels")).isEmpty();
+        assertThat(JsonPath.<List<Object>>read(response.body(), "$.companyColors")).isEmpty();
+        assertThat(JsonPath.<List<Object>>read(response.body(), "$.excludedCompanies")).isEmpty();
+        assertThat(JsonPath.<Object>read(response.body(), "$.searchPrompt")).isNull();
     }
 
     @Test
-    void exportContainsOnlyTheCurrentUsersBoardAndNoCvSettingsAccountOrSecrets() throws Exception {
+    void exportContainsOnlyTheCurrentUsersDataAndNoCvAccountOrSecrets() throws Exception {
         // This user: a CV, settings, an AI key and an MCP token — none of which may appear.
         configureAi(client);
         String token = JsonPath.read(client.postJson("/api/settings/integrations/tokens", "{\"name\":\"Claude Desktop " + run + "\"}")
@@ -208,6 +219,11 @@ class JobDataExportImportIntegrationTest extends IntegrationTestBase {
         other.postJson("/api/applications/" + otherApplication + "/stages", "{\"name\":\"OTHER USER STAGE\"}");
         other.patchJson("/api/applications/" + otherApplication + "/status", "{\"statusCode\":\"OFFER\",\"notes\":\"OTHER USER HISTORY\"}");
         addJob(other, "Other Only Role " + run, "Other Co " + run, "Other description");
+        assertThat(other.putJson("/api/settings/search-prompt", "{\"prompt\":\"OTHER USER PROMPT\"}").statusCode()).isEqualTo(200);
+        assertThat(other.postJson("/api/settings/excluded-companies", "{\"name\":\"OTHER USER EXCLUDED\"}").statusCode()).isEqualTo(201);
+        assertThat(other.putJson("/api/application-statuses/labels", "{\"labels\":{\"NEW\":\"OTHER USER NEW\"}}").statusCode()).isEqualTo(200);
+        String encryptedKey = testData.strings("SELECT s.anthropic_api_key_encrypted FROM settings s JOIN users u ON u.id = s.user_id "
+                + "WHERE u.email = ?", email).get(0);
 
         String export = exportBody(client);
 
@@ -219,9 +235,10 @@ class JobDataExportImportIntegrationTest extends IntegrationTestBase {
                 .doesNotContain(token).doesNotContain(secondToken).doesNotContain(tokenHashes.get(0)).doesNotContain(tokenHashes.get(1))
                 .doesNotContain("Claude Desktop").doesNotContain("Codex").doesNotContain("integration").doesNotContain("jh_")
                 .doesNotContain(email)
-                .doesNotContain(otherEmail).doesNotContain("Europe/Berlin").doesNotContain("test-model")
-                .doesNotContain("password").doesNotContain("fingerprint").doesNotContain("visibleBoardStatuses")
-                .doesNotContain("minimumFitScore").doesNotContain("theme");
+                .doesNotContain(otherEmail).doesNotContain(encryptedKey).doesNotContain("apiKey").doesNotContain("ApiKey")
+                .doesNotContain("password").doesNotContain("fingerprint");
+        assertThat(JsonPath.<String>read(export, "$.settings.timezone")).isEqualTo("Europe/Berlin");
+        assertThat(JsonPath.<String>read(export, "$.settings.aiModel")).isEqualTo("test-model");
         assertNoDatabaseIds(JSON.readTree(export));
     }
 
@@ -350,7 +367,7 @@ class JobDataExportImportIntegrationTest extends IntegrationTestBase {
 
         assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
         String export = exportBody(client);
-        assertThat((Integer) JsonPath.read(export, "$.formatVersion")).isEqualTo(2);
+        assertThat((Integer) JsonPath.read(export, "$.formatVersion")).isEqualTo(3);
         String legacy = "$.jobs[?(@.title == '" + title + "')]";
         assertThat(JsonPath.<List<String>>read(export, legacy + ".city")).containsExactly("  Berlin,  Germany ");
         assertThat(JsonPath.<List<Object>>read(export, legacy + ".country")).containsExactly((Object) null);
@@ -383,11 +400,11 @@ class JobDataExportImportIntegrationTest extends IntegrationTestBase {
 
     @Test
     void unsupportedFormatOrVersionIsRejected() throws Exception {
-        ObjectNode v3 = (ObjectNode) JSON.readTree(validFile(job("a", "Version Role " + run)));
-        v3.put("formatVersion", 3);
-        HttpResponse<String> response = client.postJson(IMPORT, v3.toString());
+        ObjectNode v4 = (ObjectNode) JSON.readTree(validFile(job("a", "Version Role " + run)));
+        v4.put("formatVersion", 4);
+        HttpResponse<String> response = client.postJson(IMPORT, v4.toString());
         assertRejected(response, 400);
-        assertThat(JsonPath.<String>read(response.body(), "$.fieldErrors[0].message")).contains("unsupported version 3 (supported: 1, 2)");
+        assertThat(JsonPath.<String>read(response.body(), "$.fieldErrors[0].message")).contains("unsupported version 4 (supported: 1, 2, 3)");
 
         ObjectNode otherFormat = (ObjectNode) JSON.readTree(validFile(job("a", "Format Role " + run)));
         otherFormat.put("format", "something-else");
@@ -549,6 +566,95 @@ class JobDataExportImportIntegrationTest extends IntegrationTestBase {
         assertThat(withoutExportedAt(exportBody(client))).isEqualTo(withoutExportedAt(mine));
     }
 
+    @Test
+    void theBoardConfigurationRoundTripsIntoAnotherAccountReplacingItsOwnWithoutApiKeys() throws Exception {
+        buildRichBoard();
+        buildBoardConfiguration();
+        String first = exportBody(client);
+        assertBoardConfigurationExportContent(first);
+
+        String freshEmail = "jobdata-fresh-" + run + "@jobhunter.local";
+        TestApiClient fresh = login(freshEmail);
+        assertThat(fresh.putJson("/api/settings/search-prompt", "{\"prompt\":\"Old prompt\"}").statusCode()).isEqualTo(200);
+        assertThat(fresh.postJson("/api/settings/excluded-companies", "{\"name\":\"BETA CORP " + run + "\"}").statusCode()).isEqualTo(201);
+        assertThat(fresh.postJson("/api/settings/excluded-companies", "{\"name\":\"Old Excluded " + run + "\"}").statusCode()).isEqualTo(201);
+        assertThat(fresh.putJson("/api/application-statuses/labels", "{\"labels\":{\"NEW\":\"Old New\",\"CV_SENT\":\"Sent\"}}").statusCode())
+                .isEqualTo(200);
+
+        HttpResponse<String> imported = fresh.postJson(IMPORT, first);
+
+        assertThat(imported.statusCode()).as(imported.body()).isEqualTo(201);
+        assertThat(withoutExportedAt(exportBody(fresh))).isEqualTo(withoutExportedAt(first));
+        String settings = fresh.get("/api/settings").body();
+        assertThat(JsonPath.<String>read(settings, "$.theme")).isEqualTo("DARK");
+        assertThat(JsonPath.<List<String>>read(settings, "$.visibleBoardStatuses")).containsExactly("NEW", "OFFER");
+        assertThat((Boolean) JsonPath.read(settings, "$.calendarCompanyColors")).isTrue();
+        assertThat((Boolean) JsonPath.read(settings, "$.anthropicApiKeyConfigured")).isFalse();
+        assertThat((Boolean) JsonPath.read(settings, "$.geminiApiKeyConfigured")).isFalse();
+        assertThat(JsonPath.<String>read(fresh.get("/api/settings/search-prompt").body(), "$.prompt")).isEqualTo("Senior Java roles\nTel Aviv or remote");
+        assertThat(JsonPath.<List<String>>read(fresh.get("/api/settings/excluded-companies").body(), "$[*].name"))
+                .containsExactly("alpha Inc " + run, "Beta Corp " + run);
+        assertThat(JsonPath.<List<String>>read(fresh.get("/api/application-statuses").body(), "$[?(@.code == 'CV_SENT')].label"))
+                .containsExactly("Applied");
+        assertThat(testData.strings("SELECT c.name || '|' || cc.color_key FROM company_colors cc JOIN companies c ON c.id = cc.company_id "
+                + "WHERE cc.user_id = ?", testData.userId(freshEmail))).containsExactlyInAnyOrder("Rich Co " + run + "|c4", "Offer Co " + run + "|c-cato");
+        assertThat(testData.count("SELECT count(*) FROM settings s JOIN users u ON u.id = s.user_id WHERE u.email = ? "
+                + "AND (s.anthropic_api_key_encrypted IS NOT NULL OR s.gemini_api_key_encrypted IS NOT NULL)", freshEmail)).isZero();
+    }
+
+    @Test
+    void aVersionTwoFileWithoutBoardConfigurationImportsAndLeavesTheConfigurationUntouched() throws Exception {
+        assertThat(client.putJson("/api/settings/search-prompt", "{\"prompt\":\"Keep this prompt\"}").statusCode()).isEqualTo(200);
+        assertThat(client.postJson("/api/settings/excluded-companies", "{\"name\":\"Kept Co " + run + "\"}").statusCode()).isEqualTo(201);
+        assertThat(client.putJson("/api/application-statuses/labels", "{\"labels\":{\"OFFER\":\"Kept Offer\"}}").statusCode()).isEqualTo(200);
+        String settingsBefore = client.get("/api/settings").body();
+
+        HttpResponse<String> response = client.postJson(IMPORT, validFile(job("a", "Old File Role " + run)));
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        String export = exportBody(client);
+        assertThat(JsonPath.<String>read(export, "$.searchPrompt")).isEqualTo("Keep this prompt");
+        assertThat(JsonPath.<List<String>>read(export, "$.excludedCompanies")).containsExactly("Kept Co " + run);
+        assertThat(JsonPath.<List<String>>read(export, "$.statusLabels[*].label")).containsExactly("Kept Offer");
+        assertThat(client.get("/api/settings").body()).isEqualTo(settingsBefore);
+    }
+
+    @Test
+    void invalidBoardConfigurationIsReportedByLocationAndNothingIsWritten() throws Exception {
+        assertThat(client.putJson("/api/settings/search-prompt", "{\"prompt\":\"Keep this prompt\"}").statusCode()).isEqualTo(200);
+        String settingsBefore = client.get("/api/settings").body();
+        ObjectNode file = (ObjectNode) JSON.readTree(validFile(withCompany(job("a", "Config Role " + run), "Config Co " + run)));
+        file.put("formatVersion", 3);
+        ObjectNode settings = file.putObject("settings");
+        settings.put("theme", "PINK").put("timezone", "Mars/Olympus").put("minimumFitScore", 101).put("aiProvider", "OPENAI")
+                .putNull("aiModel").put("calendarCompanyColors", true);
+        settings.putArray("visibleBoardStatuses").add("NEW").add("NOPE");
+        ArrayNode labels = file.putArray("statusLabels");
+        labels.addObject().put("status", "UNKNOWN").put("label", "Unknown");
+        labels.addObject().put("status", "CV_SENT").put("label", "new");
+        labels.addObject().put("status", "OFFER").put("label", "Offer");
+        ArrayNode colors = file.putArray("companyColors");
+        colors.addObject().put("companyName", "Missing Co " + run).put("colorKey", "c4");
+        colors.addObject().put("companyName", "config  co " + run).put("colorKey", "c5");
+        colors.addObject().put("companyName", "Config Co " + run).put("colorKey", "c6");
+        colors.addObject().put("companyName", "Other Config Co " + run).put("colorKey", "c4; color: red");
+        file.putArray("excludedCompanies").add("Gamma " + run).add("  GAMMA   " + run).add("   ");
+        file.put("searchPrompt", "x".repeat(100_001));
+
+        HttpResponse<String> response = client.postJson(IMPORT, file.toString());
+
+        assertRejected(response, 400);
+        assertThat(JsonPath.<List<String>>read(response.body(), "$.fieldErrors[*].field")).contains(
+                "settings.theme", "settings.timezone", "settings.minimumFitScore", "settings.aiProvider", "settings.aiModel",
+                "settings.visibleBoardStatuses[1]", "statusLabels[0].status", "statusLabels[1].label", "statusLabels[2].label",
+                "companyColors[0].companyName", "companyColors[2].companyName", "companyColors[3].colorKey", "excludedCompanies[1]",
+                "excludedCompanies[2]", "searchPrompt");
+        assertNothingImported();
+        assertThat(client.get("/api/settings").body()).isEqualTo(settingsBefore);
+        assertThat(JsonPath.<String>read(client.get("/api/settings/search-prompt").body(), "$.prompt")).isEqualTo("Keep this prompt");
+        assertThat(JsonPath.<List<Object>>read(client.get("/api/settings/excluded-companies").body(), "$")).isEmpty();
+    }
+
     // ===================== Rich data set =====================
 
     private record Rich(int jobCount, String lowTitle, String archivedTitle) {
@@ -617,6 +723,42 @@ class JobDataExportImportIntegrationTest extends IntegrationTestBase {
         testData.update("UPDATE job_matches SET evaluated_at = ?, created_at = ? WHERE job_id = ?",
                 at("2025-03-02T11:00:00Z"), at("2025-03-02T11:00:00Z"), backend);
         return new Rich(8, lowTitle, archivedTitle);
+    }
+
+    private void buildBoardConfiguration() throws Exception {
+        assertThat(client.putJson("/api/settings", "{\"theme\":\"DARK\",\"timezone\":\"Europe/Berlin\",\"visibleBoardStatuses\":[\"NEW\",\"OFFER\"],"
+                + "\"minimumFitScore\":65,\"aiProvider\":\"ANTHROPIC\",\"aiModel\":\"test-model\",\"calendarCompanyColors\":true}").statusCode())
+                .isEqualTo(200);
+        assertThat(client.putJson("/api/application-statuses/labels", "{\"labels\":{\"CV_SENT\":\"Applied\",\"OFFER\":\"Got Offer\"}}").statusCode())
+                .isEqualTo(200);
+        assertThat(client.postJson("/api/settings/excluded-companies", "{\"name\":\"Beta Corp " + run + "\"}").statusCode()).isEqualTo(201);
+        assertThat(client.postJson("/api/settings/excluded-companies", "{\"name\":\"alpha  Inc " + run + "\"}").statusCode()).isEqualTo(201);
+        assertThat(client.putJson("/api/settings/search-prompt", "{\"prompt\":\"Senior Java roles\\nTel Aviv or remote\"}").statusCode()).isEqualTo(200);
+        testData.update("INSERT INTO company_colors (user_id, company_id, color_key) SELECT user_id, id, ? FROM companies WHERE name = ?",
+                "c4", "Rich Co " + run);
+        testData.update("INSERT INTO company_colors (user_id, company_id, color_key) SELECT user_id, id, ? FROM companies WHERE name = ?",
+                "c-cato", "Offer Co " + run);
+    }
+
+    private void assertBoardConfigurationExportContent(String export) throws Exception {
+        assertThat(JsonPath.<String>read(export, "$.settings.theme")).isEqualTo("DARK");
+        assertThat(JsonPath.<String>read(export, "$.settings.timezone")).isEqualTo("Europe/Berlin");
+        assertThat(JsonPath.<List<String>>read(export, "$.settings.visibleBoardStatuses")).containsExactly("NEW", "OFFER");
+        assertThat((Integer) JsonPath.read(export, "$.settings.minimumFitScore")).isEqualTo(65);
+        assertThat(JsonPath.<String>read(export, "$.settings.aiProvider")).isEqualTo("ANTHROPIC");
+        assertThat(JsonPath.<String>read(export, "$.settings.aiModel")).isEqualTo("test-model");
+        assertThat((Boolean) JsonPath.read(export, "$.settings.calendarCompanyColors")).isTrue();
+        assertThat(JsonPath.<List<String>>read(export, "$.statusLabels[*].status")).containsExactly("CV_SENT", "OFFER");
+        assertThat(JsonPath.<List<String>>read(export, "$.statusLabels[*].label")).containsExactly("Applied", "Got Offer");
+        assertThat(JsonPath.<List<String>>read(export, "$.companyColors[*].companyName")).containsExactly("Offer Co " + run, "Rich Co " + run);
+        assertThat(JsonPath.<List<String>>read(export, "$.companyColors[*].colorKey")).containsExactly("c-cato", "c4");
+        assertThat(JsonPath.<List<String>>read(export, "$.excludedCompanies")).containsExactly("alpha Inc " + run, "Beta Corp " + run);
+        assertThat(JsonPath.<String>read(export, "$.searchPrompt")).isEqualTo("Senior Java roles\nTel Aviv or remote");
+        String encryptedKey = testData.strings("SELECT s.anthropic_api_key_encrypted FROM settings s JOIN users u ON u.id = s.user_id "
+                + "WHERE u.email = ?", email).get(0);
+        assertThat(JsonPath.<Map<String, Object>>read(export, "$.settings").keySet()).containsExactlyInAnyOrder("theme", "timezone",
+                "visibleBoardStatuses", "minimumFitScore", "aiProvider", "aiModel", "calendarCompanyColors");
+        assertThat(export).doesNotContain(FakeAiProviderState.VALID_API_KEY).doesNotContain(encryptedKey);
     }
 
     private void assertRichExportContent(String export, Rich rich) {

@@ -2,12 +2,18 @@ package dev.erezalkalay.jobhunter.jobdata;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import dev.erezalkalay.jobhunter.application.Application;
+import dev.erezalkalay.jobhunter.application.UserStatusLabel;
+import dev.erezalkalay.jobhunter.excludedcompany.ExcludedCompany;
 import dev.erezalkalay.jobhunter.job.Job;
+import dev.erezalkalay.jobhunter.searchprompt.SearchPrompt;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -17,7 +23,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Job/Board data export, format version 2: a logical, self-contained tree of
+ * Job/Board data export, format version 3: a logical, self-contained tree of
  * one user's jobs. It deliberately contains no database ids and no user
  * identity — relationships are expressed by nesting (a job holds its
  * application, the application its stages and status history), and each job
@@ -34,11 +40,17 @@ public record JobDataV2(
         @NotNull String format,
         @NotNull Integer formatVersion,
         @NotNull Instant exportedAt,
-        @NotNull @Size(max = MAX_JOBS) List<@NotNull @Valid ExportedJob> jobs
+        @NotNull @Size(max = MAX_JOBS) List<@NotNull @Valid ExportedJob> jobs,
+        @Valid ExportedSettings settings,
+        @Size(max = MAX_LIST_ITEMS) List<@NotNull @Valid ExportedStatusLabel> statusLabels,
+        @Size(max = MAX_JOBS) List<@NotNull @Valid ExportedCompanyColor> companyColors,
+        @Size(max = MAX_EXCLUDED_COMPANIES) List<@NotNull @Size(max = ExcludedCompany.NAME_MAX_LENGTH) String> excludedCompanies,
+        @Size(max = SearchPrompt.PROMPT_MAX_LENGTH) String searchPrompt
 ) {
 
     public static final String FORMAT = "job-hunter-jobs";
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
+    public static final int LEGACY_VERSION_2 = 2;
     /** The previous format version, still importable (see {@link ExportedJob#location()}). */
     public static final int LEGACY_VERSION_1 = 1;
 
@@ -46,6 +58,7 @@ public record JobDataV2(
     static final int MAX_STAGES = 500;
     static final int MAX_HISTORY = 2_000;
     static final int MAX_LIST_ITEMS = 500;
+    static final int MAX_EXCLUDED_COMPANIES = 10_000;
     static final int NOTES = Application.NOTES_MAX_LENGTH;
 
     /**
@@ -135,6 +148,29 @@ public record JobDataV2(
             @Size(max = 100) String model,
             Instant evaluatedAt,
             @NotNull Instant createdAt
+    ) {
+    }
+
+    public record ExportedSettings(
+            @NotBlank @Pattern(regexp = "SYSTEM|LIGHT|DARK", message = "must be one of SYSTEM, LIGHT, DARK") String theme,
+            @NotBlank @Size(max = 100) String timezone,
+            @NotEmpty @Size(max = MAX_LIST_ITEMS) List<@NotBlank @Size(max = 50) String> visibleBoardStatuses,
+            @NotNull @Min(0) @Max(100) Integer minimumFitScore,
+            @Size(max = 20) String aiProvider,
+            @Size(max = 100) String aiModel,
+            @NotNull Boolean calendarCompanyColors
+    ) {
+    }
+
+    public record ExportedStatusLabel(
+            @NotBlank @Size(max = 50) String status,
+            @NotBlank @Size(max = UserStatusLabel.LABEL_MAX_LENGTH) String label
+    ) {
+    }
+
+    public record ExportedCompanyColor(
+            @NotBlank @Size(max = 255) String companyName,
+            @NotNull @Pattern(regexp = "[A-Za-z0-9_-]{1,30}") String colorKey
     ) {
     }
 }

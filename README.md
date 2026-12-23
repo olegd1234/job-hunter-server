@@ -104,7 +104,7 @@ Two named Docker volumes hold everything; both survive `docker compose down`, `d
 
 The schema is created and upgraded by Flyway when the backend starts, exactly as in manual development; nothing needs to be run by hand. An existing database is upgraded in place, never reset.
 
-**Export / import is separate from the volumes.** The Docker volumes preserve this installation's complete PostgreSQL and CV data. **Settings → Data → Export job data** is the portable, application-level backup of your jobs, Board, history, stages and AI match results only; it does **not** contain your CV file, account or password, settings, AI keys or MCP integration tokens (importing never revokes or replaces your tokens). Use it to move job data between installations or to keep a copy, and keep in mind it is not a backup of the Docker volumes.
+**Export / import is separate from the volumes.** The Docker volumes preserve this installation's complete PostgreSQL and CV data. **Settings → Data → Export job data** is the portable, application-level backup of your jobs, Board, history, stages, AI match results and Board configuration (settings without AI keys, column names, company colors, excluded companies, search prompt) only; it does **not** contain your CV file, account or password, AI keys or MCP integration tokens (importing never revokes or replaces your tokens). Use it to move job data between installations or to keep a copy, and keep in mind it is not a backup of the Docker volumes.
 
 ### Claude Desktop integration (optional)
 
@@ -138,7 +138,7 @@ Details and troubleshooting: [`job-hunter-mcp/SETUP.md`](https://github.com/erez
 - **Duplicate detection** — a job is identified by normalized company + title; adding it again returns the existing ticket.
 - **CV** — upload a PDF, preview it in the browser; text is extracted server-side (PDFBox) for matching.
 - **AI fit evaluation** — per job, on request: a 0–100 fit score with matching skills, gaps and concerns. Provider (Claude or Gemini), model and API key are configured per user in Settings. A configurable minimum score moves low-scoring new jobs to a Low Match column.
-- **Job data export / import** — download all of your job and Board data (applications, status history, stages, AI match results) as a versioned JSON file and restore it into an empty Board; CV, account, settings and secrets are not included.
+- **Job data export / import** — download all of your job and Board data (applications, status history, stages, AI match results) and Board configuration as a versioned JSON file and restore it into an empty Board; CV, account and secrets are not included.
 - **Claude Desktop integration** — the MCP server's `add_job` tool adds a job (optionally with a fit evaluation Claude already made) to the Board of the user who owns the integration token.
 
 Not included: automatic job discovery, scraping or automation of LinkedIn or other job sites.
@@ -151,7 +151,7 @@ Settings → Board chooses which columns appear on your Board. Hiding a column o
 
 ### Job data export / import
 
-Settings → Data exports all job and Board data as a portable JSON file and restores it into an empty Board. CV, account information, settings and secrets are not included.
+Settings → Data exports all job and Board data and the Board configuration as a portable JSON file and restores it into an empty Board. CV, account information and secrets are not included.
 
 <img src="docs/screenshots/data-settings.png" alt="Settings → Data: export and import job data" width="480">
 
@@ -215,7 +215,7 @@ In the UI: Settings → AI Matching. Choose Anthropic or Gemini, a model id, sav
 
 ## Job data export / import
 
-Settings → Data. **Export job data** downloads `job-hunter-export-YYYY-MM-DD.json` with every job you track and everything about it: job fields, Board status and order, star, notes, full status history, interview stages and the AI match (including External AI matches). It is a logical, versioned format (`formatVersion: 2`; files exported before the country/city split, `formatVersion: 1`, still import, with each location restored as the city) without database ids or owner, meant to survive schema changes. CV, account information, settings (including AI configuration) and secrets are never included.
+Settings → Data. **Export job data** downloads `job-hunter-export-YYYY-MM-DD.json` with every job you track and everything about it: job fields, Board status and order, star, notes, full status history, interview stages and the AI match (including External AI matches), plus the Board configuration: settings (theme, timezone, visible Board columns, minimum fit score, AI provider and model, calendar company colors), Board column names, calendar company colors, excluded companies and the search prompt. It is a logical, versioned format (`formatVersion: 3`; `formatVersion: 2` files without the Board configuration still import and leave the current configuration as it is, and files exported before the country/city split, `formatVersion: 1`, still import, with each location restored as the city) without database ids or owner, meant to survive schema changes. CV, account information, AI keys and secrets are never included.
 
 **Import job data** restores such a file into an **empty** Board: the file is validated completely first, original timestamps and history are kept, and either everything is imported or nothing (single transaction). It is rejected — without changing anything — when you already have jobs on your Board. Other users' data never matters: everything is restored as your own records, even if someone else tracks the same company + title. Restored AI matches are shown as they were but re-run with the current CV on the next evaluation.
 

@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Export / import of the current user's job and Board data (format version 2,
+ * Export / import of the current user's job and Board data (format version 3,
  * see {@link JobDataV2}). Browser-session endpoints like every other
  * {@code /api/**} route (session + CSRF); the MCP bearer token cannot reach them.
  */

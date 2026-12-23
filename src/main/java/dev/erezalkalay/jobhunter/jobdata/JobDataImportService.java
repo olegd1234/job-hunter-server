@@ -8,26 +8,39 @@ import dev.erezalkalay.jobhunter.application.ApplicationStatus;
 import dev.erezalkalay.jobhunter.application.ApplicationStatusHistory;
 import dev.erezalkalay.jobhunter.application.ApplicationStatusHistoryRepository;
 import dev.erezalkalay.jobhunter.application.ApplicationStatusRepository;
+import dev.erezalkalay.jobhunter.application.UserStatusLabel;
+import dev.erezalkalay.jobhunter.application.UserStatusLabelRepository;
 import dev.erezalkalay.jobhunter.auth.CurrentUserProvider;
+import dev.erezalkalay.jobhunter.calendar.CompanyColorRepository;
 import dev.erezalkalay.jobhunter.company.Company;
 import dev.erezalkalay.jobhunter.company.CompanyRepository;
+import dev.erezalkalay.jobhunter.excludedcompany.ExcludedCompany;
+import dev.erezalkalay.jobhunter.excludedcompany.ExcludedCompanyRepository;
 import dev.erezalkalay.jobhunter.job.Job;
 import dev.erezalkalay.jobhunter.job.JobRepository;
 import dev.erezalkalay.jobhunter.job.JobService;
 import dev.erezalkalay.jobhunter.jobdata.JobDataV2.ExportedAiMatch;
 import dev.erezalkalay.jobhunter.jobdata.JobDataV2.ExportedApplication;
+import dev.erezalkalay.jobhunter.jobdata.JobDataV2.ExportedCompanyColor;
 import dev.erezalkalay.jobhunter.jobdata.JobDataV2.ExportedJob;
+import dev.erezalkalay.jobhunter.jobdata.JobDataV2.ExportedSettings;
 import dev.erezalkalay.jobhunter.jobdata.JobDataV2.ExportedStage;
 import dev.erezalkalay.jobhunter.jobdata.JobDataV2.ExportedStatusChange;
+import dev.erezalkalay.jobhunter.jobdata.JobDataV2.ExportedStatusLabel;
 import dev.erezalkalay.jobhunter.jobmatch.JobMatch;
 import dev.erezalkalay.jobhunter.jobmatch.JobMatchRepository;
 import dev.erezalkalay.jobhunter.jobmatch.ai.ProviderId;
+import dev.erezalkalay.jobhunter.searchprompt.SearchPromptService;
+import dev.erezalkalay.jobhunter.settings.Settings;
+import dev.erezalkalay.jobhunter.settings.SettingsRepository;
 import dev.erezalkalay.jobhunter.user.User;
 import dev.erezalkalay.jobhunter.user.UserRepository;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -72,7 +85,7 @@ public class JobDataImportService {
     private static final Set<String> PROVIDERS = Stream.concat(
             Stream.of(ProviderId.values()).map(Enum::name), Stream.of(JobMatch.PROVIDER_EXTERNAL_AI))
             .collect(Collectors.toUnmodifiableSet());
-    private static final Set<Integer> SUPPORTED_VERSIONS = Set.of(JobDataV2.LEGACY_VERSION_1, JobDataV2.VERSION);
+    private static final Set<Integer> SUPPORTED_VERSIONS = Set.of(JobDataV2.LEGACY_VERSION_1, JobDataV2.LEGACY_VERSION_2, JobDataV2.VERSION);
     private static final Pattern URL_SCHEME = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]*:");
 
     private final JobRepository jobRepository;
@@ -82,6 +95,11 @@ public class JobDataImportService {
     private final ApplicationStatusHistoryRepository historyRepository;
     private final ApplicationStageRepository stageRepository;
     private final JobMatchRepository jobMatchRepository;
+    private final SettingsRepository settingsRepository;
+    private final UserStatusLabelRepository statusLabelRepository;
+    private final CompanyColorRepository companyColorRepository;
+    private final ExcludedCompanyRepository excludedCompanyRepository;
+    private final SearchPromptService searchPromptService;
     private final UserRepository userRepository;
     private final CurrentUserProvider currentUserProvider;
     private final Validator validator;
@@ -95,6 +113,11 @@ public class JobDataImportService {
             ApplicationStatusHistoryRepository historyRepository,
             ApplicationStageRepository stageRepository,
             JobMatchRepository jobMatchRepository,
+            SettingsRepository settingsRepository,
+            UserStatusLabelRepository statusLabelRepository,
+            CompanyColorRepository companyColorRepository,
+            ExcludedCompanyRepository excludedCompanyRepository,
+            SearchPromptService searchPromptService,
             UserRepository userRepository,
             CurrentUserProvider currentUserProvider,
             Validator validator,
@@ -107,6 +130,11 @@ public class JobDataImportService {
         this.historyRepository = historyRepository;
         this.stageRepository = stageRepository;
         this.jobMatchRepository = jobMatchRepository;
+        this.settingsRepository = settingsRepository;
+        this.statusLabelRepository = statusLabelRepository;
+        this.companyColorRepository = companyColorRepository;
+        this.excludedCompanyRepository = excludedCompanyRepository;
+        this.searchPromptService = searchPromptService;
         this.userRepository = userRepository;
         this.currentUserProvider = currentUserProvider;
         this.validator = validator;
@@ -118,23 +146,24 @@ public class JobDataImportService {
         User user = userRepository.lockById(currentUserProvider.getCurrentUser().getId()).orElseThrow();
         Map<String, ApplicationStatus> statuses = statusRepository.findAll().stream()
                 .collect(Collectors.toMap(ApplicationStatus::getCode, status -> status));
-        validate(data, statuses.keySet());
+        validate(data, statuses);
         requireEmptyJobDomain(user);
         return restore(data, user, statuses);
     }
 
     // --- Validation (nothing is written until the whole file passed) ---
 
-    private void validate(JobDataV2 data, Set<String> statusCodes) {
+    private void validate(JobDataV2 data, Map<String, ApplicationStatus> statuses) {
         if (!JobDataV2.FORMAT.equals(data.format())) {
             throw new ImportValidationException(Map.of("format", "must be \"" + JobDataV2.FORMAT + "\""));
         }
         if (!SUPPORTED_VERSIONS.contains(data.formatVersion())) {
             throw new ImportValidationException(Map.of("formatVersion",
                     "unsupported version " + data.formatVersion() + " (supported: " + JobDataV2.LEGACY_VERSION_1 + ", "
-                            + JobDataV2.VERSION + ")"));
+                            + JobDataV2.LEGACY_VERSION_2 + ", " + JobDataV2.VERSION + ")"));
         }
-        boolean version1 = data.formatVersion() == JobDataV2.LEGACY_VERSION_1;
+        int formatVersion = data.formatVersion();
+        Set<String> statusCodes = statuses.keySet();
 
         Map<String, String> errors = new LinkedHashMap<>();
         for (ConstraintViolation<JobDataV2> violation : validator.validate(data)) {
@@ -147,20 +176,24 @@ public class JobDataImportService {
             for (int i = 0; i < data.jobs().size(); i++) {
                 ExportedJob job = data.jobs().get(i);
                 if (job != null) {
-                    validateJob("jobs[" + i + "]", i, job, version1, statusCodes, refs, identities, errors);
+                    validateJob("jobs[" + i + "]", i, job, formatVersion, statusCodes, refs, identities, errors);
                     validateCompany("jobs[" + i + "]", i, data.jobs(), companies, errors);
                 }
             }
+            validateCompanyColors(data.companyColors(), companies.keySet(), errors);
         }
+        validateSettings(data.settings(), statusCodes, errors);
+        validateStatusLabels(data.statusLabels(), statuses, errors);
+        validateExcludedCompanies(data.excludedCompanies(), errors);
         if (!errors.isEmpty()) {
             throw new ImportValidationException(errors);
         }
     }
 
-    private static void validateJob(String at, int index, ExportedJob job, boolean version1, Set<String> statusCodes,
+    private static void validateJob(String at, int index, ExportedJob job, int formatVersion, Set<String> statusCodes,
                                     Set<String> refs, Map<String, Integer> identities, Map<String, String> errors) {
         // Each version carries only its own location fields (v1: location; v2: country and city).
-        if (version1) {
+        if (formatVersion == JobDataV2.LEGACY_VERSION_1) {
             if (job.country() != null) {
                 errors.putIfAbsent(at + ".country", "is not part of format version 1 (use location)");
             }
@@ -168,7 +201,7 @@ public class JobDataImportService {
                 errors.putIfAbsent(at + ".city", "is not part of format version 1 (use location)");
             }
         } else if (job.location() != null) {
-            errors.putIfAbsent(at + ".location", "is not part of format version 2 (use country and city)");
+            errors.putIfAbsent(at + ".location", "is not part of format version " + formatVersion + " (use country and city)");
         }
         if (job.ref() != null && !refs.add(job.ref())) {
             errors.putIfAbsent(at + ".ref", "duplicate ref \"" + job.ref() + "\"");
@@ -234,6 +267,114 @@ public class JobDataImportService {
         Integer first = companies.putIfAbsent(JobService.normalizeKeyPart(company.name()), index);
         if (first != null && !Objects.equals(company, jobs.get(first).company())) {
             errors.putIfAbsent(at + ".company", "differs from the company of jobs[" + first + "] with the same name");
+        }
+    }
+
+    private static void validateCompanyColors(List<ExportedCompanyColor> colors, Set<String> companyKeys, Map<String, String> errors) {
+        Map<String, Integer> seen = new HashMap<>();
+        for (int i = 0; colors != null && i < colors.size(); i++) {
+            ExportedCompanyColor color = colors.get(i);
+            if (color == null || color.companyName() == null) {
+                continue;
+            }
+            String key = JobService.normalizeKeyPart(color.companyName());
+            Integer first = seen.putIfAbsent(key, i);
+            if (first != null) {
+                errors.putIfAbsent("companyColors[" + i + "].companyName", "same company as companyColors[" + first + "]");
+            } else if (!companyKeys.contains(key)) {
+                errors.putIfAbsent("companyColors[" + i + "].companyName", "no job in the file has company \"" + color.companyName() + "\"");
+            }
+        }
+    }
+
+    private static void validateSettings(ExportedSettings settings, Set<String> statusCodes, Map<String, String> errors) {
+        if (settings == null) {
+            return;
+        }
+        if (settings.timezone() != null) {
+            try {
+                ZoneId.of(settings.timezone());
+            } catch (DateTimeException e) {
+                errors.putIfAbsent("settings.timezone", "unknown timezone \"" + settings.timezone() + "\"");
+            }
+        }
+        List<String> visible = settings.visibleBoardStatuses();
+        for (int v = 0; visible != null && v < visible.size(); v++) {
+            String code = visible.get(v);
+            if (code != null && !statusCodes.contains(code)) {
+                errors.putIfAbsent("settings.visibleBoardStatuses[" + v + "]", "unknown status \"" + code + "\"");
+            }
+        }
+        if (visible != null && !visible.contains(null) && String.join(",", visible).length() > 255) {
+            errors.putIfAbsent("settings.visibleBoardStatuses", "too many statuses");
+        }
+        if (settings.aiProvider() != null && !ProviderId.isValid(settings.aiProvider())) {
+            errors.putIfAbsent("settings.aiProvider", "must be one of " + Stream.of(ProviderId.values()).map(Enum::name).sorted().toList());
+        }
+        if (settings.aiModel() != null && settings.aiModel().isBlank()) {
+            errors.putIfAbsent("settings.aiModel", "must not be blank");
+        }
+        if (settings.aiProvider() != null && settings.aiModel() == null) {
+            errors.putIfAbsent("settings.aiModel", "is required when aiProvider is set");
+        }
+    }
+
+    private static void validateStatusLabels(List<ExportedStatusLabel> labels, Map<String, ApplicationStatus> statuses,
+                                             Map<String, String> errors) {
+        if (labels == null) {
+            return;
+        }
+        Map<String, Integer> custom = new HashMap<>();
+        for (int i = 0; i < labels.size(); i++) {
+            ExportedStatusLabel label = labels.get(i);
+            if (label == null || label.status() == null || label.label() == null) {
+                continue;
+            }
+            String at = "statusLabels[" + i + "]";
+            ApplicationStatus status = statuses.get(label.status());
+            Integer first = custom.putIfAbsent(label.status(), i);
+            if (status == null) {
+                errors.putIfAbsent(at + ".status", "unknown status \"" + label.status() + "\"");
+            } else if (first != null) {
+                errors.putIfAbsent(at + ".status", "same status as statusLabels[" + first + "]");
+            } else if (!label.label().equals(label.label().strip())) {
+                errors.putIfAbsent(at + ".label", "must not start or end with whitespace");
+            } else if (label.label().equals(status.getLabel())) {
+                errors.putIfAbsent(at + ".label", "is the default name of " + status.getCode());
+            }
+        }
+        Map<String, String> displayed = new HashMap<>();
+        statuses.values().stream()
+                .filter(status -> !custom.containsKey(status.getCode()))
+                .forEach(status -> displayed.put(status.getLabel().toLowerCase(Locale.ROOT), status.getCode()));
+        for (int i = 0; i < labels.size(); i++) {
+            ExportedStatusLabel label = labels.get(i);
+            if (label == null || label.status() == null || label.label() == null || custom.get(label.status()) != i) {
+                continue;
+            }
+            String clash = displayed.putIfAbsent(label.label().toLowerCase(Locale.ROOT), label.status());
+            if (clash != null) {
+                errors.putIfAbsent("statusLabels[" + i + "].label", "same name as column " + clash);
+            }
+        }
+    }
+
+    private static void validateExcludedCompanies(List<String> names, Map<String, String> errors) {
+        Map<String, Integer> seen = new HashMap<>();
+        for (int i = 0; names != null && i < names.size(); i++) {
+            String name = names.get(i);
+            if (name == null) {
+                continue;
+            }
+            String normalized = normalizeExcludedName(name);
+            if (normalized.isEmpty()) {
+                errors.putIfAbsent("excludedCompanies[" + i + "]", "must not be blank");
+                continue;
+            }
+            Integer first = seen.putIfAbsent(normalized.toLowerCase(Locale.ROOT), i);
+            if (first != null) {
+                errors.putIfAbsent("excludedCompanies[" + i + "]", "same company as excludedCompanies[" + first + "]");
+            }
         }
     }
 
@@ -308,7 +449,44 @@ public class JobDataImportService {
         jdbcTemplate.batchUpdate("UPDATE application_stages SET created_at = ?, updated_at = ? WHERE id = ?", stageTimes);
         jdbcTemplate.batchUpdate("UPDATE job_matches SET created_at = ? WHERE id = ? AND user_id = ?", matchTimes);
 
+        restoreBoardConfiguration(data, user, companies);
+
         return new ImportSummary(data.jobs().size(), stageCount, historyCount, matchCount);
+    }
+
+    private void restoreBoardConfiguration(JobDataV2 data, User user, Map<String, Company> companies) {
+        Long userId = user.getId();
+        if (data.settings() != null) {
+            ExportedSettings exported = data.settings();
+            Settings settings = settingsRepository.findByUserId(userId).orElseGet(() -> new Settings(user));
+            settings.setTheme(exported.theme());
+            settings.setTimezone(exported.timezone());
+            settings.setVisibleBoardStatusCodes(exported.visibleBoardStatuses());
+            settings.setMinimumFitScore(exported.minimumFitScore());
+            settings.setAiProvider(exported.aiProvider());
+            settings.setAiModel(exported.aiModel());
+            settings.setCalendarCompanyColors(exported.calendarCompanyColors());
+            settingsRepository.save(settings);
+        }
+        if (data.statusLabels() != null) {
+            statusLabelRepository.findAllByUserId(userId).forEach(statusLabelRepository::delete);
+            statusLabelRepository.flush();
+            data.statusLabels().forEach(label -> statusLabelRepository.save(new UserStatusLabel(userId, label.status(), label.label())));
+        }
+        if (data.excludedCompanies() != null) {
+            excludedCompanyRepository.findAllForUserOrdered(userId).forEach(excludedCompanyRepository::delete);
+            excludedCompanyRepository.flush();
+            data.excludedCompanies().forEach(name -> excludedCompanyRepository.saveAndFlush(new ExcludedCompany(user, normalizeExcludedName(name))));
+        }
+        if (data.searchPrompt() != null) {
+            searchPromptService.saveForCurrentUser(data.searchPrompt());
+        }
+        if (data.companyColors() != null) {
+            for (ExportedCompanyColor color : data.companyColors()) {
+                Company company = companies.get(JobService.normalizeKeyPart(color.companyName()));
+                companyColorRepository.insertIfAbsent(userId, company.getId(), color.colorKey());
+            }
+        }
     }
 
     private Job newJob(ExportedJob exported, User user, Map<String, Company> companies) {
@@ -361,6 +539,10 @@ public class JobDataImportService {
         match.setModel(exported.model());
         match.setEvaluatedAt(exported.evaluatedAt());
         return match;
+    }
+
+    private static String normalizeExcludedName(String name) {
+        return name.strip().replaceAll("\\s+", " ");
     }
 
     private static String companyName(ExportedJob job) {
